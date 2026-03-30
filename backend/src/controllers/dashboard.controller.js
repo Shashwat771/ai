@@ -109,7 +109,7 @@ const uploadAndGenerateDashboard = async (req, res) => {
     } else {
       // Fallback: use Gemini / rule-based JS
       dashboardConfig = await generateDashboardConfig(data, columns, analysis, prompt);
-      insights = await generateInsights(data, columns, analysis);
+      insights = await generateInsightsHelper(data, columns, analysis);
     }
 
     // ── Step 5: Cleanup ────────────────────────────────────────────────
@@ -265,7 +265,15 @@ const calculateMetrics = (req, res) => {
 };
 
 /**
- * Generate AI-powered insights report with trends and predictions
+ * Internal helper: Generate AI-powered insights report with trends and predictions
+ */
+const generateInsightsHelper = async (data, columns, analysis, charts = []) => {
+  const insightsReport = await generateInsightsReport(data, columns, analysis, charts);
+  return insightsReport;
+};
+
+/**
+ * Generate AI-powered insights report with trends and predictions (Route handler)
  */
 const generateInsights = async (req, res) => {
   try {
@@ -275,7 +283,7 @@ const generateInsights = async (req, res) => {
       return res.status(400).json({ error: 'Data, columns, and analysis are required' });
     }
 
-    const insightsReport = await generateInsightsReport(data, columns, analysis, charts || []);
+    const insightsReport = await generateInsightsHelper(data, columns, analysis, charts || []);
     
     res.json({ success: true, insightsReport });
   } catch (error) {
