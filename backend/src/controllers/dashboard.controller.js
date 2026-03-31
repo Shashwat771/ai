@@ -4,6 +4,10 @@ const { execFile } = require('child_process');
 const { parseCSV, parseExcel, parseJSON, analyzeData } = require('../services/parseData');
 const { generateDashboardConfig, generateInsights: generateBasicInsights } = require('../services/gemini');
 const { generateInsightsReport, processNLQuery: processQuery, generateChartFromQuery: generateChart } = require('../services/aiQuery');
+const { initializeConversation, addMessageAndRespond, getConversationHistory, deleteConversation, getConversationStats } = require('../services/conversationManager');
+const { getAllTemplates, getTemplate, recommendTemplates, adaptTemplateToData } = require('../services/templateManager');
+const { generateChartsPDF, generateDataTablePDF, generateFullDashboardPDF } = require('../services/exportPDF');
+const { generateChartsPowerPoint } = require('../services/exportPowerPoint');
 
 // ─── helpers ────────────────────────────────────────────────────────────────
 
@@ -332,11 +336,373 @@ const generateChartFromQuery = async (req, res) => {
   }
 };
 
+/**
+ * Initialize a new conversation session
+ */
+const initChat = async (req, res) => {
+  try {
+    const { conversationId, data, columns, analysis, charts } = req.body;
+
+    if (!conversationId) {
+      return res.status(400).json({ error: 'conversationId is required' });
+    }
+
+    if (!data || !columns || !analysis) {
+      return res.status(400).json({ error: 'data, columns, and analysis are required' });
+    }
+
+    const context = { data, columns, analysis, charts: charts || [] };
+    const conversation = await initializeConversation(conversationId, context);
+
+    res.json({
+      success: true,
+      conversationId: conversation.conversationId,
+      message: 'Chat session initialized. Ask me anything about your data!',
+      createdAt: conversation.createdAt
+    });
+  } catch (error) {
+    console.error('[Chat Init] Error:', error);
+    res.status(500).json({ error: error.message });
+  }
+};
+
+/**
+ * Send a message and get AI response (multi-turn chat)
+ */
+const chatMessage = async (req, res) => {
+  try {
+    const { conversationId, message } = req.body;
+
+    if (!conversationId || !message) {
+      return res.status(400).json({ error: 'conversationId and message are required' });
+    }
+
+    const response = await addMessageAndRespond(conversationId, message);
+
+    res.json({
+      success: true,
+      ...response
+    });
+  } catch (error) {
+    console.error('[Chat Message] Error:', error);
+    res.status(500).json({ error: error.message });
+  }
+};
+
+/**
+ * Get conversation history
+ */
+const getChatHistory = async (req, res) => {
+  try {
+    const { conversationId } = req.params;
+
+    if (!conversationId) {
+      return res.status(400).json({ error: 'conversationId is required' });
+    }
+
+    const history = await getConversationHistory(conversationId);
+
+    if (!history) {
+      return res.status(404).json({ error: 'Conversation not found' });
+    }
+
+    res.json({
+      success: true,
+      conversation: history
+    });
+  } catch (error) {
+    console.error('[Chat History] Error:', error);
+    res.status(500).json({ error: error.message });
+  }
+};
+
+/**
+ * Get conversation statistics
+ */
+const getChatStats = async (req, res) => {
+  try {
+    const { conversationId } = req.params;
+
+    if (!conversationId) {
+      return res.status(400).json({ error: 'conversationId is required' });
+    }
+
+    const stats = await getConversationStats(conversationId);
+
+    if (!stats) {
+      return res.status(404).json({ error: 'Conversation not found' });
+    }
+
+    res.json({
+      success: true,
+      stats
+    });
+  } catch (error) {
+    console.error('[Chat Stats] Error:', error);
+    res.status(500).json({ error: error.message });
+  }
+};
+
+/**
+ * Delete conversation
+ */
+const deleteChat = async (req, res) => {
+  try {
+    const { conversationId } = req.params;
+
+    if (!conversationId) {
+      return res.status(400).json({ error: 'conversationId is required' });
+    }
+
+    const deleted = await deleteConversation(conversationId);
+
+    if (!deleted) {
+      return res.status(404).json({ error: 'Conversation not found' });
+    }
+
+    res.json({
+      success: true,
+      message: 'Conversation deleted'
+    });
+  } catch (error) {
+    console.error('[Chat Delete] Error:', error);
+    res.status(500).json({ error: error.message });
+  }
+};
+
+/**
+ * Get all available dashboard templates
+ */
+const listTemplates = async (req, res) => {
+  try {
+    const templates = getAllTemplates();
+    res.json({
+      success: true,
+      templates,
+      count: templates.length
+    });
+  } catch (error) {
+    console.error('[Templates List] Error:', error);
+    res.status(500).json({ error: error.message });
+  }
+};
+
+/**
+ * Get a specific template by ID
+ */
+const getTemplateById = async (req, res) => {
+  try {
+    const { templateId } = req.params;
+
+    if (!templateId) {
+      return res.status(400).json({ error: 'templateId is required' });
+    }
+
+    const template = getTemplate(templateId);
+
+    if (!template) {
+      return res.status(404).json({ error: 'Template not found' });
+    }
+
+    res.json({
+      success: true,
+      template
+    });
+  } catch (error) {
+    console.error('[Template Get] Error:', error);
+    res.status(500).json({ error: error.message });
+  }
+};
+
+/**
+ * Recommend templates based on data columns
+ */
+const recommendDashboardTemplates = async (req, res) => {
+  try {
+    const { columns } = req.body;
+
+    if (!columns || !Array.isArray(columns)) {
+      return res.status(400).json({ error: 'columns array is required' });
+    }
+
+    const recommendations = recommendTemplates(columns);
+
+    res.json({
+      success: true,
+      recommendations
+    });
+  } catch (error) {
+    console.error('[Template Recommend] Error:', error);
+    res.status(500).json({ error: error.message });
+  }
+};
+
+/**
+ * Adapt template to actual data columns
+ */
+const adaptTemplate = async (req, res) => {
+  try {
+    const { templateId, columns, analysis } = req.body;
+
+    if (!templateId || !columns) {
+      return res.status(400).json({ error: 'templateId and columns are required' });
+    }
+
+    // Convert analysis to include type info
+    const columnInfo = columns.map(col => ({
+      name: col,
+      type: analysis && analysis[col] ? analysis[col].type : 'unknown'
+    }));
+
+    const adaptedTemplate = adaptTemplateToData(templateId, columns);
+
+    if (!adaptedTemplate) {
+      return res.status(404).json({ error: 'Template not found' });
+    }
+
+    res.json({
+      success: true,
+      template: adaptedTemplate
+    });
+  } catch (error) {
+    console.error('[Template Adapt] Error:', error);
+    res.status(500).json({ error: error.message });
+  }
+};
+
+/**
+ * Export dashboard as PDF
+ */
+const exportToPDF = async (req, res) => {
+  try {
+    const { charts, dashboardTitle, data, columns, analysis, edaReport, options } = req.body;
+
+    console.log('[PDF Export] Received request:', { chartsCount: charts?.length, dashboardTitle, hasEDA: !!edaReport });
+
+    if (!charts || !Array.isArray(charts)) {
+      return res.status(400).json({ error: 'charts array is required' });
+    }
+
+    // Create a map of chart data for rendering
+    const chartDataMap = {};
+    if (data && Array.isArray(data)) {
+      data.forEach((row, index) => {
+        chartDataMap[index] = row;
+      });
+    }
+
+    console.log('[PDF Export] Calling generateChartsPDF with:', { chartsCount: charts.length, dataRows: Object.keys(chartDataMap).length, hasEDA: !!edaReport });
+
+    // Generate PDF with EDA report if provided
+    const pdf = await generateChartsPDF(
+      charts,
+      chartDataMap,
+      dashboardTitle || 'Dashboard Report',
+      {
+        ...(options || {}),
+        edaReport: edaReport
+      }
+    );
+
+    console.log('[PDF Export] PDF generated successfully, type:', typeof pdf);
+
+    if (!pdf) {
+      throw new Error('PDF generation returned null or undefined');
+    }
+
+    // Convert PDF to buffer - handle both ArrayBuffer and Uint8Array
+    let pdfBuffer;
+    if (Buffer.isBuffer(pdf)) {
+      pdfBuffer = pdf;
+    } else if (pdf instanceof ArrayBuffer) {
+      pdfBuffer = Buffer.from(pdf);
+    } else if (pdf.output && typeof pdf.output === 'function') {
+      const arrayBuffer = pdf.output('arraybuffer');
+      pdfBuffer = Buffer.from(arrayBuffer);
+    } else {
+      throw new Error('Invalid PDF object format');
+    }
+
+    console.log('[PDF Export] Buffer created, size:', pdfBuffer.length);
+
+    // Send PDF as file download
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', 'attachment; filename="dashboard-report.pdf"');
+    res.setHeader('Content-Length', pdfBuffer.length);
+    res.send(pdfBuffer);
+
+    console.log('[PDF Export] PDF sent successfully');
+  } catch (error) {
+    console.error('[PDF Export] Error:', error.message, error.stack);
+    res.status(500).json({ error: error.message });
+  }
+};
+
+/**
+ * Export dashboard as PowerPoint
+ */
+const exportToPowerPoint = async (req, res) => {
+  let tempFile = null;
+  try {
+    const { charts, dashboardTitle, insights, data, columns, analysis, options } = req.body;
+
+    if (!charts || !Array.isArray(charts)) {
+      return res.status(400).json({ error: 'charts array is required' });
+    }
+
+    // Generate PowerPoint
+    const pres = await generateChartsPowerPoint(
+      charts,
+      dashboardTitle || 'Dashboard Report',
+      options || {}
+    );
+
+    // Create temporary file
+    tempFile = path.join(__dirname, `../../uploads/temp-${Date.now()}.pptx`);
+    
+    // Write to file
+    await pres.writeFile(tempFile);
+    
+    // Read the file
+    const fileBuffer = fs.readFileSync(tempFile);
+    
+    // Send PPTX as file download
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.presentationml.presentation');
+    res.setHeader('Content-Disposition', 'attachment; filename="dashboard-report.pptx"');
+    res.send(fileBuffer);
+    
+    // Clean up temporary file
+    setTimeout(() => {
+      if (fs.existsSync(tempFile)) {
+        fs.unlinkSync(tempFile);
+      }
+    }, 1000);
+  } catch (error) {
+    console.error('[PowerPoint Export] Error:', error);
+    // Clean up on error
+    if (tempFile && fs.existsSync(tempFile)) {
+      fs.unlinkSync(tempFile);
+    }
+    res.status(500).json({ error: error.message });
+  }
+};
+
 module.exports = { 
   uploadAndGenerateDashboard, 
   regenerateDashboard, 
   calculateMetrics,
   generateInsights,
   processNLQuery,
-  generateChartFromQuery
+  generateChartFromQuery,
+  initChat,
+  chatMessage,
+  getChatHistory,
+  getChatStats,
+  deleteChat,
+  listTemplates,
+  getTemplateById,
+  recommendDashboardTemplates,
+  adaptTemplate,
+  exportToPDF,
+  exportToPowerPoint
 };

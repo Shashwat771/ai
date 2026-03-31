@@ -6,7 +6,15 @@ import {
 } from 'chart.js';
 import { Bar, Line, Pie, Scatter, Doughnut } from 'react-chartjs-2';
 import DataTable from './DataTable';
+import ChatWithData from './ChatWithData';
+import ReportBuilder from './ReportBuilder';
+import TemplateSelector from './TemplateSelector';
+import ExportPanel from './ExportPanel';
 import '../styles/Dashboard.css';
+import '../styles/ChatWithData.css';
+import '../styles/ReportBuilder.css';
+import '../styles/TemplateSelector.css';
+import '../styles/ExportPanel.css';
 
 const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:3000';
 
@@ -298,7 +306,7 @@ const ChartCard = ({ chart, rows, columns, onFullscreen, loading }) => {
           </button>
         </div>
       </div>
-      <div className="chart-body" style={{ height: chartType === 'table' ? 'auto' : 280 }}>
+      <div className="chart-body" style={{ height: chartType === 'table' ? 'auto' : 280 }} data-chart-id={chart.id} id={`chart-${chart.id}`}>
         {renderChart()}
       </div>
     </div>
@@ -1013,7 +1021,11 @@ export default function Dashboard({ dashboardData, onBackClick }) {
         {/* Tab bar */}
         <nav className="db-tabs" aria-label="Dashboard sections">
           {[
-            { id: 'dashboard', label: 'Overview' },
+            { id: 'dashboard', label: '📊 Overview' },
+            { id: 'chat', label: '💬 Chat with Data' },
+            { id: 'templates', label: '📚 Templates' },
+            { id: 'builder', label: '🎯 Report Builder' },
+            { id: 'export', label: '📤 Export' },
             { id: 'eda', label: 'EDA Report' },
           ].map((t) => (
             <button
@@ -1111,6 +1123,62 @@ export default function Dashboard({ dashboardData, onBackClick }) {
                 <p>No charts generated yet.</p>
               </div>
             )}
+          </div>
+        )}
+
+        {/* ── CHAT WITH DATA TAB ── */}
+        {activeTab === 'chat' && (
+          <div className="db-content">
+            <ChatWithData
+              charts={charts}
+              columns={columns}
+              data={filteredData}
+              analysis={insights}
+              onQueryResult={(result) => console.log('Query result:', result)}
+              onGenerateChart={(chartConfig) => console.log('Generate chart:', chartConfig)}
+            />
+          </div>
+        )}
+
+        {/* ── TEMPLATES TAB ── */}
+        {activeTab === 'templates' && (
+          <div className="db-content">
+            <TemplateSelector
+              onTemplateSelect={(template) => {
+                console.log('Selected template:', template);
+                setActiveTab('builder');
+              }}
+              columns={columns}
+              analysis={insights}
+              autoRecommend={true}
+            />
+          </div>
+        )}
+
+        {/* ── REPORT BUILDER TAB ── */}
+        {activeTab === 'builder' && (
+          <div className="db-content">
+            <ReportBuilder
+              charts={charts}
+              onChartsChange={(newCharts) => console.log('Charts reordered:', newCharts)}
+              onLayoutSave={(layout) => console.log('Layout saved:', layout)}
+              layoutName={dashboardConfig?.dashboardTitle || 'Custom Layout'}
+            />
+          </div>
+        )}
+
+        {/* ── EXPORT TAB ── */}
+        {activeTab === 'export' && (
+          <div className="db-content">
+            <ExportPanel
+              dashboardTitle={dashboardConfig?.dashboardTitle || fileInfo?.name || 'Dashboard'}
+              charts={charts}
+              data={filteredData}
+              columns={columns}
+              edaReport={edaResult}
+              onExportStart={() => console.log('Export started...')}
+              onExportComplete={() => console.log('Export completed!')}
+            />
           </div>
         )}
 

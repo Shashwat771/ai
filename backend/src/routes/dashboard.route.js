@@ -8,6 +8,17 @@ const {
   generateInsights,
   processNLQuery,
   generateChartFromQuery,
+  initChat,
+  chatMessage,
+  getChatHistory,
+  getChatStats,
+  deleteChat,
+  listTemplates,
+  getTemplateById,
+  recommendDashboardTemplates,
+  adaptTemplate,
+  exportToPDF,
+  exportToPowerPoint
 } = require('../controllers/dashboard.controller');
 
 const router = express.Router();
@@ -52,5 +63,22 @@ router.post('/calculate-metrics', calculateMetrics);
 router.post('/insights', generateInsights);
 router.post('/nl-query', processNLQuery);
 router.post('/chart-from-query', generateChartFromQuery);
+
+// Multi-turn Chat endpoints
+router.post('/chat/init', initChat);
+router.post('/chat/message', chatMessage);
+router.get('/chat/:conversationId/history', getChatHistory);
+router.get('/chat/:conversationId/stats', getChatStats);
+router.delete('/chat/:conversationId', deleteChat);
+
+// Dashboard Templates endpoints
+router.get('/templates', listTemplates);
+router.get('/templates/:templateId', getTemplateById);
+router.post('/templates/recommend', recommendDashboardTemplates);
+router.post('/templates/adapt', adaptTemplate);
+
+// Export endpoints
+router.post('/export-pdf', exportToPDF);
+router.post('/export-pptx', exportToPowerPoint);
 
 module.exports = router;

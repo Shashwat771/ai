@@ -36,6 +36,7 @@ const parseCSV = (filePath) => {
       data,
       columns: Object.keys(data[0]),
       rowCount: data.length,
+      source: 'csv'
     };
   } catch (error) {
     throw new Error(`CSV parsing error: ${error.message}`);
@@ -43,36 +44,129 @@ const parseCSV = (filePath) => {
 };
 
 /**
- * Parse Excel file
+ * Parse Excel file with support for multiple sheets
  */
 const parseExcel = (filePath) => {
-  return parseCSV(filePath);
-};
-
-/**
- * Parse JSON file
- */
-const parseJSON = (filePath) => {
   try {
-    const rawData = fs.readFileSync(filePath, 'utf8');
-    const data = JSON.parse(rawData);
-
-    if (!Array.isArray(data)) {
-      throw new Error('JSON file must contain an array of objects');
-    }
+    const workbook = XLSX.readFile(filePath);
+    
+    // Get available sheets
+    const sheets = workbook.SheetNames;
+    
+    // Use first sheet
+    const sheetName = sheets[0];
+    const worksheet = workbook.Sheets[sheetName];
+    const data = XLSX.utils.sheet_to_json(worksheet);
 
     if (!data.length) {
-      throw new Error('JSON array is empty');
+      throw new Error('Excel sheet is empty');
     }
 
     return {
       data,
       columns: Object.keys(data[0]),
       rowCount: data.length,
+      source: 'excel',
+      sheet: sheetName,
+      availableSheets: sheets,
+      sheetCount: sheets.length
+    };
+  } catch (error) {
+    throw new Error(`Excel parsing error: ${error.message}`);
+  }
+};
+
+/**
+ * Parse Excel file from a specific sheet
+ */
+const parseExcelSheet = (filePath, sheetName) => {
+  try {
+    const workbook = XLSX.readFile(filePath);
+    
+    if (!workbook.SheetNames.includes(sheetName)) {
+      throw new Error(`Sheet "${sheetName}" not found`);
+    }
+
+    const worksheet = workbook.Sheets[sheetName];
+    const data = XLSX.utils.sheet_to_json(worksheet);
+
+    if (!data.length) {
+      throw new Error('Selected sheet is empty');
+    }
+
+    return {
+      data,
+      columns: Object.keys(data[0]),
+      rowCount: data.length,
+      source: 'excel',
+      sheet: sheetName,
+      availableSheets: workbook.SheetNames
+    };
+  } catch (error) {
+    throw new Error(`Excel parsing error: ${error.message}`);
+  }
+};
+
+/**
+ * Parse JSON file with support for nested structures
+ */
+const parseJSON = (filePath) => {
+  try {
+    const rawData = fs.readFileSync(filePath, 'utf8');
+    let data = JSON.parse(rawData);
+
+    // Handle nested structures
+    if (data.data && Array.isArray(data.data)) {
+      data = data.data;
+    } else if (!Array.isArray(data)) {
+      throw new Error('JSON must contain an array of objects or {data: []}');
+    }
+
+    if (!data.length) {
+      throw new Error('JSON array is empty');
+    }
+
+    // Flatten nested objects if needed
+    const flattenedData = data.map(row => {
+      if (typeof row !== 'object' || row === null) {
+        throw new Error('Each JSON row must be an object');
+      }
+      return flattenObject(row);
+    });
+
+    return {
+      data: flattenedData,
+      columns: Object.keys(flattenedData[0]),
+      rowCount: flattenedData.length,
+      source: 'json'
     };
   } catch (error) {
     throw new Error(`JSON parsing error: ${error.message}`);
   }
+};
+
+/**
+ * Flatten nested JSON objects
+ */
+const flattenObject = (obj, prefix = '') => {
+  const flattened = {};
+
+  for (const key in obj) {
+    if (obj.hasOwnProperty(key)) {
+      const value = obj[key];
+      const newKey = prefix ? `${prefix}.${key}` : key;
+
+      if (value !== null && typeof value === 'object' && !Array.isArray(value)) {
+        Object.assign(flattened, flattenObject(value, newKey));
+      } else if (Array.isArray(value)) {
+        flattened[newKey] = value.join(', ');
+      } else {
+        flattened[newKey] = value;
+      }
+    }
+  }
+
+  return flattened;
 };
 
 /**
@@ -144,8 +238,10 @@ const analyzeData = (data, columns) => {
 module.exports = {
   parseCSV,
   parseExcel,
+  parseExcelSheet,
   parseJSON,
   analyzeData,
   parseNumber,
   isNumericValue,
+  flattenObject
 };

@@ -46,7 +46,7 @@ const NLQueryBox = ({
       setError(null);
 
       const response = await fetch(
-        `${import.meta.env.VITE_API_URL || 'http://localhost:5000'}/api/dashboard/nl-query`,
+        `${import.meta.env.VITE_API_URL || 'http://localhost:3000'}/api/dashboard/nl-query`,
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -85,7 +85,7 @@ const NLQueryBox = ({
   const generateNewChart = async (queryText, suggestedChart) => {
     try {
       const response = await fetch(
-        `${import.meta.env.VITE_API_URL || 'http://localhost:5000'}/api/dashboard/chart-from-query`,
+        `${import.meta.env.VITE_API_URL || 'http://localhost:3000'}/api/dashboard/chart-from-query`,
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
